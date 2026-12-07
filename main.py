@@ -1,6 +1,7 @@
 
 import pandas as pd
 from sklearn.model_selection import train_test_split
+from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
 
 # Load the original food nutrition dataset
 df = pd.read_csv("nutrients.csv")
@@ -104,6 +105,14 @@ train_df, test_df = train_test_split(
 print("\nTraining dataset size:", train_df.shape)
 print("Testing dataset size:", test_df.shape)
 
+# Examine calorie values for each food category in the training data
+print("\nCalorie statistics by category:")
+print(
+    train_df.groupby("Category")["Calories_per_100g"]
+    .agg(["count", "min", "median", "max"])
+    .round(2)
+)
+
 # Display the calculated values
 print("\nCalories per 100 grams:")
 print(df[["Food", "Grams", "Calories", "Calories_per_100g"]].head(10))
@@ -121,3 +130,81 @@ print("\nRecords with missing nutritional values:")
 print(df[df[nutrition_columns].isnull().any(axis=1)][
     ["Food"] + nutrition_columns
 ].to_string(index=False))
+
+# Define calorie reference values for each food category
+calorie_reference = train_df.groupby("Category")[
+    "Calories_per_100g"
+].median()
+
+# Display the calorie reference values
+print("\nCalorie reference values:")
+print(calorie_reference.round(2))
+
+# Basic rule-based classification algorithm
+def basic_classifier(calories_per_100g):
+
+    # Check whether the calorie value is missing
+    if pd.isna(calories_per_100g):
+        return "Unable to classify"
+
+    # Calculate the difference from each category's reference value
+    differences = (calorie_reference - calories_per_100g).abs()
+
+    # Select the category with the smallest difference
+    predicted_category = differences.idxmin()
+
+    return predicted_category
+
+# Test the basic classification algorithm
+sample_calories = 300
+
+sample_prediction = basic_classifier(sample_calories)
+
+print("\nAlgorithm 1 Test:")
+print("Calories per 100g:", sample_calories)
+print("Predicted category:", sample_prediction)
+
+# Apply Algorithm 1 to the testing dataset
+evaluation_df = test_df.dropna(
+    subset=["Calories_per_100g"]
+).copy()
+
+evaluation_df["Predicted_Category"] = evaluation_df[
+    "Calories_per_100g"
+].apply(basic_classifier)
+
+# Display actual and predicted food categories
+print("\nAlgorithm 1 Classification Results:")
+print(
+    evaluation_df[
+        ["Food", "Calories_per_100g", "Category", "Predicted_Category"]
+    ].to_string(index=False)
+)
+
+# Display the number of classified records
+print("\nNumber of records classified:", len(evaluation_df))
+
+# Evaluate the performance of Algorithm 1
+accuracy = accuracy_score(
+    evaluation_df["Category"],
+    evaluation_df["Predicted_Category"]
+)
+
+print("\nAlgorithm 1 Evaluation:")
+print("Accuracy:", round(accuracy * 100, 2), "%")
+
+# Display precision, recall and F1-score
+print("\nClassification Report:")
+print(classification_report(
+    evaluation_df["Category"],
+    evaluation_df["Predicted_Category"],
+    zero_division=0
+))
+
+# Generate the confusion matrix
+print("\nConfusion Matrix:")
+print(confusion_matrix(
+    evaluation_df["Category"],
+    evaluation_df["Predicted_Category"],
+    labels=sorted(train_df["Category"].unique())
+))
